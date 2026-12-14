@@ -24,10 +24,10 @@ Z_FEED = 50.0        # フィードラインの特性インピーダンス [Ω]
 BACK_METAL = True    # 裏面金属あり(学生確認済み)
 
 G_FEED = 0.20        # フィードラインのギャップ [mm]
-G_COUP = 0.72        # フィードラインと共振器のすき間 [mm] ← 外部Qを決める
-G_RES = 0.20         # 共振器の外側(フィードラインと反対側)のギャップ [mm]
+G_COUP = 0.57        # フィードラインと共振器のすき間 [mm] ← 外部Qを決める
+G_RES = 0.12         # 共振器のギャップ [mm](加工限界)
 G_END = 0.20         # 共振器の開放端と GND のすき間 [mm]
-W_RES = None         # 共振器の中心導体幅 [mm]。None ならフィードラインと同じ幅
+W_RES = None         # 共振器の中心導体幅 [mm]。None なら G_RES で Z_FEED になる幅を計算
 RES_X_CENTER = 15.0  # 共振器の中心の x 座標 [mm]
 
 L_TAPER = 1.0        # コネクタパッド幅からフィードライン幅へのテーパ長 [mm](仮の値)
@@ -67,15 +67,16 @@ h_back = h if BACK_METAL else None
 # 1-1. 50 Ω になる中心導体幅
 W_FEED = round(cpw_width_for(Z_FEED, G_FEED, er, h_back, lo=0.01, hi=5.0), 3)
 if W_RES is None:
-    W_RES = W_FEED
+    W_RES = round(cpw_width_for(Z_FEED, G_RES, er, h_back, lo=0.01, hi=5.0), 3)
 z_line, ee_line = cpw(W_FEED, G_FEED, er, h_back)
+z_rline, ee_rline = cpw(W_RES, G_RES, er, h_back)
 
-# 1-2. 内部Q(導体損 + 誘電損)
+# 1-2. 共振器の線路の内部Q(導体損 + 誘電損)
 alpha = cpw_conductor_alpha(W_RES * 1e-3, G_RES * 1e-3, SUB["t_cu_mm"] * 1e-3,
-                            f0, ee_line, roughness_factor=1.5)
-beta = 2 * np.pi * f0 * np.sqrt(ee_line) / C0
+                            f0, ee_rline, roughness_factor=1.5)
+beta = 2 * np.pi * f0 * np.sqrt(ee_rline) / C0
 q_cond = beta / (2 * alpha)
-q_diel = dielectric_q(er, ee_line, SUB["tan_delta"])
+q_diel = dielectric_q(er, ee_rline, SUB["tan_delta"])
 q_int = 1 / (1 / q_cond + 1 / q_diel)
 
 # 1-3. 結合区間の断面: 外側G | G_FEED | フィード | G_COUP | 共振器 | G_RES | 外側G
@@ -89,6 +90,7 @@ q = qext_tline(f0, "quarter", cp["z_res"], cp["eps_eff_res"], 0.0, L_RES,
 
 print(f"基板: {SUB['name']}  εr={er}  h={h} mm  裏面金属={'あり' if BACK_METAL else 'なし'}")
 print(f"フィードライン: w = {W_FEED} mm, g = {G_FEED} mm -> Z0 = {z_line:.1f} Ω, εeff = {ee_line:.2f}")
+print(f"共振器の線路: w = {W_RES} mm, g = {G_RES} mm -> Z0 = {z_rline:.1f} Ω, εeff = {ee_rline:.2f}")
 print(f"共振器長 λ/4 = {L_RES:.3f} mm")
 print(f"内部Q: 導体 {q_cond:.0f}, 誘電体 {q_diel:.0f} -> Q_int = {q_int:.0f}")
 print(f"結合: c_m = {cp['c_m']*1e12:.1f} fF/mm, l_m = {cp['l_m']*1e9:.1f} nH/m, "
